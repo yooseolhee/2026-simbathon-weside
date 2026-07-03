@@ -1,0 +1,129 @@
+{% extends 'layouts/default-layout.html' %}
+{% load static %}
+
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/mypage.css' %}">
+<link rel="stylesheet" href="{% static 'css/profile_edit.css' %}">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+<div class="mypage-container">
+    
+    <div class="profile-card">
+        <div class="avatar-container">
+            <div class="avatar {{ user_profile.color }}">{{ user_profile.avatar }}</div>
+            
+            <a href="{% url 'profile' %}" class="edit-badge">
+                <i class="fa-solid fa-pencil"></i>
+            </a>
+        </div>
+        
+        <h2 class="nickname">{{ user_profile.nickname }}</h2>
+        
+        <div class="profile-actions">
+            <a href="{% url 'edit' %}" class="btn-outline">정보 수정</a>
+            
+            <a href="{% url 'logout' %}" class="btn-outline">로그아웃</a>
+        </div>
+    </div>
+    
+
+    
+    <div class="section-divider"></div>
+
+    <div class="stats-section">
+        <h3 class="section-title">내 전적</h3>
+        <div class="stats-grid">
+            <div class="stat-box">
+                <div class="stat-value">{{ stats.total_rounds }}</div>
+                <div class="stat-label">총 라운드</div>
+            </div>
+            <div class="stat-box highlight-yellow">
+                <div class="stat-value">{{ stats.max_temp }}°C</div>
+                <div class="stat-label">최고 온도</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-value">{{ stats.room_count }}</div>
+                <div class="stat-label">방 개수</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section-divider"></div>
+
+    <div class="history-section">
+        <a href="{% url 'room_history' %}"
+        class="section-header-flex"
+        style="text-decoration:none;color:inherit;">
+
+            <h3 class="section-title">
+                내 방 히스토리 ({{ history_list|length }})
+            </h3>
+
+            <i class="fa-solid fa-chevron-right"></i>
+
+        </a>
+
+        
+        <ul class="history-list">
+            {% for history in history_list %}
+            <li class="history-item">
+                <a href="{% url 'room_history_detail' history.room.id %}"
+                class="history-link">
+
+                    <span class="temp-badge
+                        {% if history.room.temperature >= 67 %}
+                            temp-bg-red
+                        {% elif history.room.temperature >= 34 %}
+                            temp-bg-yellow
+                        {% else %}
+                            temp-bg-green
+                        {% endif %}
+                    ">
+                        {{ history.room.temperature }}°C
+                    </span>
+
+                    <span class="room-name">
+                        {{ history.room.title }}
+                    </span>
+
+                    <i class="fa-solid fa-chevron-right chevron-icon"></i>
+
+                </a>
+            </li>
+
+            {% empty %}
+            <li class="history-item empty-history">
+                최근 참여한 방이 없습니다.
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <div class="section-divider-thin"></div>
+
+    <div class="settings-section">
+        <h3 class="section-title">설정</h3>
+        <ul class="settings-list">
+            <li>
+                <a href="{% url 'contact_us' %}" class="settings-item" style="text-decoration: none; color: inherit;">
+                    <i class="fa-regular fa-circle-question icon"></i>
+                    <span>문의하기</span>
+                </a>
+            </li>
+            <li>
+                <a href="#" class="settings-item" style="text-decoration: none; color: inherit;">
+                    <i class="fa-regular fa-file-lines icon"></i>
+                    <span>이용약관</span>
+                </a>
+            </li>
+            <li>
+                <a href="{% url 'withdraw' %}" class="settings-item text-danger" style="text-decoration: none;">
+                    <i class="fa-regular fa-circle-xmark icon"></i>
+                    <span>탈퇴하기</span>
+                </a>
+            </li>
+        </ul>
+    </div>
+
+</div>
+{% endblock %}

@@ -1,0 +1,243 @@
+{% extends 'layouts/default-layout.html' %}
+{% load static %}
+{% block content %}
+
+<link rel="stylesheet" href="{% static 'css/game.css' %}">
+<script src="https://kit.fontawesome.com/f7691a6795.js" crossorigin="anonymous"></script>
+
+<div class="body"
+     data-is-host="{{ is_host|yesno:'true,false' }}"
+     data-state-url="{% url 'round_state' room.id current_round.round_number %}"
+     data-vote-url="{% url 'start_voting' room.id current_round.round_number %}"
+     data-extend-url="{% url 'extend_timer' room.id current_round.round_number %}">
+    <div class="room-info">
+        <div class="room-name">{{ room.title }}</div>
+        <div class="room-temp">
+            <div class="room-temp-title">
+                우리 방 온도
+                <i class="fa-solid fa-circle-info temp-info-btn"></i>
+            </div>
+            <div class="room-temp-content">
+                <span class="room-temp-subtitle">{{ temp_message }}</span>
+                <span class="room-temp-detail">{{ current_temp|floatformat:1 }}°C</span>
+            </div>
+        </div>
+    </div>
+
+    <hr class="line">
+
+    <div class="game">
+        <div class="round">{{ current_round.round_number }}라운드</div>
+        <div class="game-body">
+            <div class="game-subject">주제</div>
+            <div class="game-subject-detail">
+                {{ current_round.question_text|linebreaksbr }}
+            </div>
+            <div class="game-balance">
+                <div class="game-balance">
+                    <button class="game-balance-a">
+                        <span class="game-balance-side">A</span>
+                        <span class="game-balance-detail">{{ current_round.option_a }}</span>
+                    </button>
+
+                    <button class="game-balance-b">
+                        <span class="game-balance-side">B</span>
+                        <span class="game-balance-detail">{{ current_round.option_b }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="game-timer">
+            <div class="game-time">
+                <i class="fa-regular fa-alarm-clock"></i>
+                <div class="game-time-detail" id="timer-display">05:00</div>
+            </div>
+            <div class="game-time-btn">
+                {% if is_host %}
+                    <button class="game-time-vote" id="voteNowBtn">바로 투표하기</button>
+                    <button class="game-time-extention" id="extendBtn">5분 연장하기</button>
+                {% else %}
+                    <button class="game-time-vote" id="voteNowBtn" disabled>바로 투표하기</button>
+                    <button class="game-time-extention" id="extendBtn" disabled>방장이 진행합니다</button>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="current-side">
+            <div class="current-mem-num">총 {{ member_count }}명</div>
+            <div class="current-side-dsc">지금은 무승부에요!</div>
+            <div class="current-side-score">
+                <span class="side-a-score" id="aCount">{{ a_count|default:0 }}</span>
+                <span class="side-colon">:</span>
+                <span class="side-b-score" id="bCount">{{ b_count|default:0 }}</span>
+            </div>
+            <div class="current-side-more">자세히 보기 <i class="fa-solid fa-angle-down detail-arrow"></i></div>
+
+            <div class="current-side-detail">
+                {% for member in room_members %}
+                    <div class="{% if member == my_member %}game_profile_me{% else %}game_profile{% endif %}" data-member-id="{{ member.id }}">
+                            {% if member.user.userprofile %}
+                                <img src="{{ member.user.userprofile.avatar_url }}" class="game_profile_img">
+                            {% else %}
+                                <img src="{% static 'images/default.png' %}" class="game_profile_img">
+                            {% endif %}
+                                <div class="game_profile_name">
+                            {{ member.user.username }}
+                            {% if member.is_host %}<small style="color: #62c111; font-weight:bold;">(방장)</small>{% endif %}
+                        </div>
+                        <div class="game_profile_side-{{ member.side }}" data-side-label>{{ member.side }}</div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    {% include 'main/game/final_vote.html' %}
+</div>
+
+<script src="{% static 'js/game_toggle.js' %}"></script>
+<script src="{% static 'js/game_temp_info.js' %}"></script>
+<script src="{% static 'js/game_view_more.js' %}"></script>
+<script src="{% static 'js/game.js' %}"></script>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const bodyEl = document.querySelector('.body');
+    const isHost = bodyEl.dataset.isHost === 'true';
+    const STATE_URL = bodyEl.dataset.stateUrl;
+    const VOTE_URL = bodyEl.dataset.voteUrl;
+    const EXTEND_URL = bodyEl.dataset.extendUrl;
+
+    const timerDisplay = document.getElementById('timer-display');
+    const finalModal = document.getElementById('finalModal');
+    const voteNowBtn = document.getElementById('voteNowBtn');
+    const extendBtn = document.getElementById('extendBtn');
+    const aCountEl = document.getElementById('aCount');
+    const bCountEl = document.getElementById('bCount');
+
+    let targetTime = new Date("{{ expires_at_iso }}").getTime();
+    let countdownInterval = null;
+    let modalOpened = false;
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+    const csrftoken = getCookie('csrftoken');
+
+    function openFinalModal() {
+        if (finalModal && !modalOpened) {
+            finalModal.style.display = 'flex';
+            modalOpened = true;
+        }
+    }
+
+    function fmt(gap) {
+        if (gap <= 0) return "00:00";
+        const minutes = Math.floor((gap % (1000 * 60 * 60)) / (1000 * 60));
+        const seconds = Math.floor((gap % (1000 * 60)) / 1000);
+        return (minutes < 10 ? '0' + minutes : minutes) + ":" +
+               (seconds < 10 ? '0' + seconds : seconds);
+    }
+
+    function runCountdown() {
+        const gap = targetTime - new Date().getTime();
+        timerDisplay.textContent = fmt(gap);
+        if (gap <= 0) {
+            clearInterval(countdownInterval);
+            openFinalModal();
+        }
+    }
+
+    function startCountdown() {
+        if (countdownInterval) clearInterval(countdownInterval);
+        runCountdown();
+        countdownInterval = setInterval(runCountdown, 1000);
+    }
+
+    if ("{{ expires_at_iso }}") {
+        startCountdown();
+    } else {
+        timerDisplay.textContent = "05:00";
+    }
+
+    // ===== 방장 버튼: DB에 상태 저장 (화면 전환은 polling이 담당) =====
+    if (isHost && voteNowBtn) {
+        voteNowBtn.addEventListener('click', function() {
+            fetch(VOTE_URL, { method: "POST", headers: { "X-CSRFToken": csrftoken } })
+                .catch(err => console.error('투표 전환 실패:', err));
+        });
+    }
+
+    if (isHost && extendBtn) {
+        extendBtn.addEventListener('click', function() {
+            fetch(EXTEND_URL, { method: "POST", headers: { "X-CSRFToken": csrftoken } })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.expires_at) {
+                        targetTime = new Date(data.expires_at).getTime();
+                        startCountdown();
+                    }
+                })
+                .catch(err => console.error('연장 실패:', err));
+        });
+    }
+
+    // 멤버 프로필의 A/B 선택을 실시간으로 갱신
+    function renderSides(members) {
+        if (!members) return;
+        members.forEach(function(m) {
+            const el = document.querySelector('[data-member-id="' + m.id + '"] [data-side-label]');
+            if (el) {
+                el.textContent = m.side;
+                el.className = 'game_profile_side-' + m.side;
+                el.setAttribute('data-side-label', '');
+            }
+        });
+    }
+
+    // ===== polling: 방장/팀원 화면 공통 동기화 =====
+    function poll() {
+        fetch(STATE_URL)
+            .then(res => res.json())
+            .then(data => {
+                // 표수 갱신
+                if (aCountEl) aCountEl.textContent = data.a_count;
+                if (bCountEl) bCountEl.textContent = data.b_count;
+
+                // 멤버별 선택(A/B) 프로필 갱신
+                renderSides(data.members);
+
+                // 연장으로 만료 시각이 바뀌면 타이머 재동기화
+                if (data.expires_at) {
+                    const newTarget = new Date(data.expires_at).getTime();
+                    if (Math.abs(newTarget - targetTime) > 1500) {
+                        targetTime = newTarget;
+                        startCountdown();
+                    }
+                }
+
+                // 방장이 '바로 투표하기'를 누르거나 시간이 다 되면 모두 모달 오픈
+                if (data.phase === 'VOTING' || data.remaining <= 0) {
+                    openFinalModal();
+                }
+            })
+            .catch(err => console.error('polling 실패:', err));
+    }
+
+    poll();
+    setInterval(poll, 2000);
+});
+</script>
+{% endblock content %}
